@@ -17,6 +17,7 @@ final class NotchMusicService: ObservableObject {
     @Published private(set) var awaitingPlayback = false
     @Published private(set) var artwork: NSImage?
     @Published private(set) var artworkTint: NotchArtworkTint?
+    @Published private(set) var artworkBackdrop: NotchMusicArtworkBackdrop?
     @Published private(set) var commandFailed = false
     @Published private(set) var commandPending = false
     @Published private(set) var automationAvailability: NotchMusicAutomation.Availability?
@@ -71,7 +72,7 @@ final class NotchMusicService: ObservableObject {
     /// never saved across launches of the app.
     private var chosenSource: NotchPlaybackSource.Selection?
     private var restoringSource = false
-    private var artworkCache = NotchArtworkCache<(image: NSImage, tint: NotchArtworkTint?)>()
+    private var artworkCache = NotchArtworkCache<(image: NSImage, tint: NotchArtworkTint?, backdrop: NotchMusicArtworkBackdrop?)>()
     private var artworkWork: DispatchWorkItem?
     private var automationTarget: NotchMusicAutomation.Target?
     private var automationDiscovery = DispatchWorkItem {}
@@ -335,9 +336,19 @@ final class NotchMusicService: ObservableObject {
     private func updateArtwork(_ image: NSImage?, tint: NotchArtworkTint?, playback: NotchPlayback?) {
         artworkWork?.cancel()
         artworkWork = nil
-        artworkCache.update(image.map { (image: $0, tint: tint) }, for: playback)
+        let cached = image.map { candidate -> (image: NSImage, tint: NotchArtworkTint?, backdrop: NotchMusicArtworkBackdrop?) in
+            let backdrop: NotchMusicArtworkBackdrop?
+            if artworkCache.artwork?.image === candidate, artworkCache.artwork?.tint == tint {
+                backdrop = artworkCache.artwork?.backdrop
+            } else {
+                backdrop = Self.artworkBackdrop(of: candidate, tint: tint)
+            }
+            return (image: candidate, tint: tint, backdrop: backdrop)
+        }
+        artworkCache.update(cached, for: playback)
         artwork = artworkCache.artwork?.image
         artworkTint = artworkCache.artwork?.tint
+        artworkBackdrop = artworkCache.artwork?.backdrop
         guard let deadline = artworkCache.expiresAt else { return }
         let requested = generation
         let work = DispatchWorkItem { [weak self] in
@@ -345,10 +356,41 @@ final class NotchMusicService: ObservableObject {
             self.artworkCache.expire(at: deadline)
             self.artwork = self.artworkCache.artwork?.image
             self.artworkTint = self.artworkCache.artwork?.tint
+            self.artworkBackdrop = self.artworkCache.artwork?.backdrop
             self.artworkWork = nil
         }
         artworkWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline.timeIntervalSinceNow), execute: work)
+    }
+
+    /// Samples a 16x16 sRGB grid over black once per cover to determine whether
+    /// the dimmed artwork background needs dark or light contrasting controls.
+    private static func artworkBackdrop(of image: NSImage, tint: NotchArtworkTint?) -> NotchMusicArtworkBackdrop? {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let base = buffer.baseAddress,
+                  let context = CGContext(data: base, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            context.interpolationQuality = .medium
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        var samples: [(red: Double, green: Double, blue: Double)] = []
+        samples.reserveCapacity(side * side)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            samples.append((red: Double(pixels[index]) / 255,
+                            green: Double(pixels[index + 1]) / 255,
+                            blue: Double(pixels[index + 2]) / 255))
+        }
+        return NotchMusicArtworkBackdrop.from(samples: samples, tint: tint)
     }
 
     /// One averaged pixel is all a halo needs, and it costs nothing next to
@@ -422,6 +464,7 @@ final class NotchMusicService: ObservableObject {
         selectedSourcePID = nil
         artwork = nil
         artworkTint = nil
+        artworkBackdrop = nil
         commandFailed = false
     }
 
@@ -444,6 +487,7 @@ final class NotchMusicService: ObservableObject {
         playback = nil
         artwork = nil
         artworkTint = nil
+        artworkBackdrop = nil
         awaitingPlayback = true
         updateAutomation(for: nil)
         NotchLyricsService.shared.playbackChanged(nil)

@@ -143,6 +143,7 @@ struct NotchAudioControls: View {
     @ObservedObject var notch: NotchService = .shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var level: Double? { mixer.systemOutputVolume.map { mixer.systemOutputMuted == true ? 0 : $0 } }
     private var deviceName: String {
@@ -173,7 +174,7 @@ struct NotchAudioControls: View {
         } label: {
             Image(systemName: mixer.systemOutputMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(mixer.systemOutputMuted == true ? Color.red : Color.white)
+                .foregroundStyle(mixer.systemOutputMuted == true ? Color.red : (colorScheme == .light ? Color.black : Color.white))
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: mixer.systemOutputMuted)
                 .frame(width: 18, height: 18)
@@ -189,7 +190,9 @@ struct NotchAudioControls: View {
             // In the island's top row the volume draws as slim as the song's
             // position bar, keeping the full height to grab it by.
             NotchLevelSlider(value: Binding(get: { level }, set: { adjustOutput(volume: $0) }),
-                             label: FeatureStrings.notch(l10n.language).volume, trackThickness: 8, easesChanges: true)
+                             label: FeatureStrings.notch(l10n.language).volume,
+                             tint: colorScheme == .light ? .black : .white,
+                             trackThickness: 8, easesChanges: true)
                 .frame(height: 24)
         } else {
             Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -335,6 +338,7 @@ private struct NotchBrightnessControls: View {
 private struct NotchKeyboardLightControls: View {
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var title: String { FeatureStrings.brightness(l10n.language).keyboardLight }
 

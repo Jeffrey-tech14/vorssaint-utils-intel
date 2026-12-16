@@ -16,13 +16,21 @@ struct NotchMusicView: View {
     @AppStorage(DefaultsKey.notchMusicShowVolume) private var showVolume = false
     @State private var extra: MusicExtra?
     private enum MusicExtra { case lyrics, queue }
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchSettingsPreview) private var preview
     @Environment(\.notchBand) private var band
     private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
-    /// The cover's own colour, used for the moving parts that belong to this
-    /// track. Neutral covers keep them white.
-    private var accent: Color { service.artworkTint?.color ?? .white }
+    private var isLight: Bool { colorScheme == .light }
+    private var ink: Color { isLight ? .black : .white }
+    /// The cover's own colour, adjusted to stay legible against the dimmed
+    /// album-art backdrop. Neutral covers keep white on dark or black on light.
+    private var accent: Color {
+        if service.artwork != nil, let backdrop = service.artworkBackdrop {
+            return backdrop.accent?.color ?? ink
+        }
+        return service.artworkTint?.color ?? ink
+    }
     private var showsLyrics: Bool { lyricsEnabled && AppFeature.notchLyrics.isAvailable }
     private var showsQueue: Bool { queueEnabled && AppFeature.notchQueue.isAvailable }
     private var showsVolume: Bool { showVolume && AppFeature.mixer.isAvailable }
@@ -267,26 +275,27 @@ struct NotchMusicView: View {
     private func player(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
             head(corner: !band.besideCamera && (showsLyrics || showsQueue || band.pageSectionsButton)) {
-                Button { RadialNowPlayingApplication.open(playback.track) } label: {
-                    NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
-                        .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: playback.isPlaying)
-                }
-                .buttonStyle(NotchButtonStyle(cornerRadius: NotchLayout.musicArtworkSize * 0.19))
-                .help(text.mediaNowPlaying)
-                .accessibilityLabel(text.mediaNowPlaying)
+                EmptyView()
             } titles: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(playback.track.title ?? text.mediaNowPlaying)
-                        .font(.system(size: 14, weight: .semibold))
-                        .lineLimit(1)
-                        .help(playback.track.title ?? text.mediaNowPlaying)
-                    Text(service.commandFailed ? FeatureStrings.notchMusicExtras(l10n.language).playbackFailed
-                         : playback.track.artist ?? playback.track.album ?? text.mediaNowPlaying)
-                        .font(.system(size: 13))
-                        .foregroundStyle(service.commandFailed ? .orange : .secondary)
-                        .lineLimit(1)
+                Button { RadialNowPlayingApplication.open(playback.track) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(playback.track.title ?? text.mediaNowPlaying)
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                            .help(playback.track.title ?? text.mediaNowPlaying)
+                        Text(service.commandFailed ? FeatureStrings.notchMusicExtras(l10n.language).playbackFailed
+                             : playback.track.artist ?? playback.track.album ?? text.mediaNowPlaying)
+                            .font(.system(size: 13))
+                            .foregroundStyle(service.commandFailed
+                                ? (isLight ? Color(red: 0.72, green: 0.25, blue: 0) : .orange)
+                                : (service.artwork != nil ? ink.opacity(0.72) : Color.secondary))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(text.mediaNowPlaying)
             } accessory: {
                 // Which player the buttons drive, by its icon, when there is a choice.
                 if service.sources.count > 1 || !service.sourceIsAutomatic {
@@ -295,7 +304,7 @@ struct NotchMusicView: View {
                 // Quiet beside the song, as the timeline's times are. The
                 // bars rest flat while paused, so the title keeps its width.
                 NotchLiveEqualizerBars(isPlaying: playback.isPlaying, bars: 4, barWidth: 2.5, height: 15,
-                                       tint: .white.opacity(0.5))
+                                       tint: ink.opacity(isLight ? 0.6 : 0.5))
                 if band.besideCamera { sectionsButton }
             } corner: {
                 extraButtons
@@ -335,7 +344,7 @@ struct NotchMusicView: View {
                 if let icon {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    Image(systemName: "app").font(.system(size: 13)).foregroundStyle(.secondary)
+                    Image(systemName: "app").font(.system(size: 13)).foregroundStyle(ink.opacity(0.65))
                 }
             }
             .frame(width: 18, height: 18)
@@ -395,18 +404,21 @@ private struct NotchMusicSideButton: View {
     let tint: Color
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let height: CGFloat = 44
     private let plate: CGFloat = 32
 
     var body: some View {
+        let isLight = colorScheme == .light
+        let ink = isLight ? Color.black : Color.white
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(active ? tint : .white.opacity(isEnabled ? 0.55 : 0.3))
+                .foregroundStyle(active ? tint : ink.opacity(isEnabled ? (isLight ? 0.68 : 0.55) : 0.32))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: plate, height: plate)
-                .background(.white.opacity(active ? 0.12 : 0), in: Circle())
+                .background(ink.opacity(active ? 0.12 : 0), in: Circle())
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: active)
                 .frame(width: height, height: height)
                 .contentShape(Circle())
@@ -442,6 +454,7 @@ private struct NotchMusicOutputButton: View {
     @ObservedObject private var notch = NotchService.shared
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
 
     private var deviceName: String {
         mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerSystemOutputTitle
@@ -462,7 +475,7 @@ private struct NotchMusicOutputButton: View {
         NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle((colorScheme == .light ? Color.black : Color.white).opacity(colorScheme == .light ? 0.68 : 0.55))
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
@@ -481,6 +494,7 @@ struct NotchMusicIdleTransport: View {
     /// The player's row gives each button an equal place across the island.
     var slot: CGFloat? = nil
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     private var text: RadialMenuFeatureStrings { FeatureStrings.radialMenu(l10n.language) }
     private var height: CGFloat { compact ? 36 : 44 }
 
@@ -497,7 +511,7 @@ struct NotchMusicIdleTransport: View {
         Button { NotchPreferredPlayer.open() } label: {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(colorScheme == .light ? .black : .white)
                 .frame(width: height, height: height)
                 .contentShape(Circle())
         }
@@ -520,6 +534,7 @@ private struct NotchMusicTransport: View {
     // track stays the same, so this row must observe the service itself.
     @ObservedObject private var service = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchSettingsPreview) private var preview
     /// What a tap on play or pause asked for, shown at once while the player
@@ -581,7 +596,7 @@ private struct NotchMusicTransport: View {
         } label: {
             Image(systemName: showsPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: compact ? 22 : slot == nil ? 26 : 28, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(colorScheme == .light ? .black : .white)
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: showsPlaying)
                 .frame(width: height, height: height)
@@ -611,7 +626,7 @@ private struct NotchMusicTransport: View {
         Button { service.send(command, context: playback.commandContext) } label: {
             Image(systemName: symbol)
                 .font(.system(size: compact ? 16 : 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(colorScheme == .light ? .black : .white)
                 .frame(width: height, height: height)
                 .contentShape(Circle())
         }
@@ -630,6 +645,7 @@ struct NotchMusicTimeline: View {
     /// island does, which leaves its short row room for the artist.
     var timesBeside = false
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     @State private var scrubPosition: Double?
     @State private var scrubTrack: RadialNowPlayingSnapshot?
     @State private var scrubContext: NotchPlaybackContext?
@@ -667,7 +683,7 @@ struct NotchMusicTimeline: View {
                 }
                 .font(.system(size: 10, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle((colorScheme == .light ? Color.black : Color.white).opacity(0.72))
             }
             .frame(height: timesBeside ? NotchLayout.musicTimelineHeight : 30)
             .onChange(of: playback.track) { clearScrub() }
@@ -811,5 +827,60 @@ struct NotchMusicControlsView: View {
         } else if idleOpens {
             NotchMusicIdleTransport(compact: true, openTitle: openTitle)
         }
+    }
+}
+
+/// Sharp, unblurred album artwork for the expanded music view, kept
+/// semi-transparent so the glass surface behind it still shows through.
+struct NotchMusicArtworkBackground: View {
+    let artwork: NSImage
+    let backdrop: NotchMusicArtworkBackdrop?
+    var style: NotchMusicArtworkStyle = .full
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isLight = backdrop?.isLight == true
+        GeometryReader { proxy in
+            switch style {
+            case .full:
+                ZStack {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .opacity(isLight ? 0.56 : 0.46)
+                        .clipped()
+                    Color.black.opacity(isLight ? 0.14 : 0.22)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+            case .leftFade:
+                let panelWidth = min(proxy.size.width * 0.62, max(proxy.size.height * 1.15, proxy.size.width * 0.48))
+                HStack(spacing: 0) {
+                    Image(nsImage: artwork)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: panelWidth, height: proxy.size.height)
+                        .opacity(isLight ? 0.42 : 0.68)
+                        .clipped()
+                        .mask {
+                            LinearGradient(stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black.opacity(0.85), location: 0.35),
+                                .init(color: .clear, location: 1)
+                            ], startPoint: .leading, endPoint: .trailing)
+                        }
+                    Spacer(minLength: 0)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                .clipped()
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: backdrop)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: style)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

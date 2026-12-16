@@ -14,14 +14,16 @@ struct NotchButtonStyle: ButtonStyle {
     var highlights = true
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let active = enabled && hovered
+        let wash = colorScheme == .light ? Color.black : Color.white
         configuration.label
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.white.opacity(active && highlights ? 0.09 : 0))
+                    .fill(wash.opacity(active && highlights ? 0.09 : 0))
                     .allowsHitTesting(false)
             }
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
@@ -60,12 +62,14 @@ struct NotchMeter: View {
     let value: Double
     var height: CGFloat = 5
     var tint: Color = .white
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let fraction = value.isFinite ? min(1, max(0, value)) : 0
+        let track = (colorScheme == .light ? Color.black : Color.white).opacity(colorScheme == .light ? 0.18 : 0.14)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule(style: .continuous).fill(.white.opacity(0.14))
+                Capsule(style: .continuous).fill(track)
                 Capsule(style: .continuous)
                     .fill(tint.opacity(0.9))
                     .frame(width: max(fraction > 0 ? height : 0, proxy.size.width * fraction))
@@ -146,17 +150,19 @@ struct NotchIconButton: View {
     let title: String
     var selected = false
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let ink = colorScheme == .light ? Color.black : Color.white
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(selected ? .white : .white.opacity(0.55))
+                .foregroundStyle(selected ? ink : ink.opacity(colorScheme == .light ? 0.68 : 0.55))
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: symbol)
                 .frame(width: 28, height: 28)
-                .background(.white.opacity(selected ? 0.12 : 0),
+                .background(ink.opacity(selected ? 0.12 : 0),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
@@ -184,6 +190,7 @@ struct NotchEmptyView<Actions: View>: View {
     let symbol: String
     let message: String
     @ViewBuilder var actions: () -> Actions
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -205,18 +212,20 @@ struct NotchEmptyView<Actions: View>: View {
     }
 
     private var glyph: some View {
-        Image(systemName: symbol)
+        let ink = colorScheme == .light ? Color.black : Color.white
+        return Image(systemName: symbol)
             .font(.system(size: 26, weight: .light))
-            .foregroundStyle(.white.opacity(0.65))
+            .foregroundStyle(ink.opacity(0.65))
             .frame(width: 56, height: 56)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .accessibilityHidden(true)
     }
 
     private var label: some View {
-        Text(message)
+        let ink = colorScheme == .light ? Color.black : Color.white
+        return Text(message)
             .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(ink.opacity(0.72))
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -233,16 +242,18 @@ struct NotchPillButton: View {
     let title: String
     var prominent = false
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let ink = colorScheme == .light ? Color.black : Color.white
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: prominent ? .semibold : .medium))
-                .foregroundStyle(.white.opacity(prominent ? 1 : 0.7))
+                .foregroundStyle(ink.opacity(prominent ? 1 : 0.72))
                 .lineLimit(1)
                 .padding(.horizontal, 14)
                 .frame(height: 28)
-                .background(.white.opacity(prominent ? 0.14 : 0), in: Capsule())
+                .background(ink.opacity(prominent ? 0.14 : 0), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 14))
@@ -255,8 +266,10 @@ struct NotchArtwork: View {
     /// A player that sends no cover, as Firefox and Zen do, shows its own
     /// icon in its place, so the song still says where it plays.
     var source: RadialNowPlayingSnapshot? = nil
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let border = (colorScheme == .light ? Color.black : Color.white).opacity(colorScheme == .light ? 0.18 : 0.12)
         Group {
             if let image {
                 Image(nsImage: image).resizable().scaledToFill()
@@ -276,7 +289,7 @@ struct NotchArtwork: View {
         .clipShape(RoundedRectangle(cornerRadius: size * 0.19, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: size * 0.19, style: .continuous)
-                .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+                .strokeBorder(border, lineWidth: 0.5)
         }
         .accessibilityHidden(true)
     }
@@ -759,13 +772,15 @@ struct NotchBandBackButton: View {
     let title: String
     let action: () -> Void
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let ink = colorScheme == .light ? Color.black : Color.white
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(ink.opacity(0.55))
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
@@ -787,17 +802,19 @@ struct NotchBandMenuLabel: View {
     let title: String
     var symbol: String? = nil
     var truncation: Text.TruncationMode = .tail
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let ink = colorScheme == .light ? Color.black : Color.white
         HStack(spacing: 4) {
             if let symbol {
-                Image(systemName: symbol).foregroundStyle(.white.opacity(0.55))
+                Image(systemName: symbol).foregroundStyle(ink.opacity(0.55))
             }
             Text(title).lineLimit(1).truncationMode(truncation)
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
         }
         .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(ink.opacity(0.85))
         .padding(.horizontal, 7)
         .frame(height: 28)
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))

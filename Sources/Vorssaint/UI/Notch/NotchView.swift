@@ -11,6 +11,7 @@ struct NotchView: View {
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var updates = UpdateService.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
+    @AppStorage(DefaultsKey.notchMusicArtworkStyle) private var musicArtworkStyle = NotchMusicArtworkStyle.full.rawValue
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -272,6 +273,19 @@ struct NotchView: View {
 
     private var showsDetail: Bool { service.showingAppPanel || service.selectedMetric != nil }
 
+    private var showsMusicArtworkBackdrop: Bool {
+        !service.showingSections && !showsDetail && !service.modules.isEmpty
+            && service.selected == .music && music.playback != nil && music.artwork != nil
+    }
+
+    private var resolvedMusicArtworkStyle: NotchMusicArtworkStyle {
+        NotchMusicArtworkStyle(rawValue: musicArtworkStyle) ?? .full
+    }
+
+    private var musicBackdropIsLight: Bool {
+        showsMusicArtworkBackdrop && resolvedMusicArtworkStyle == .full && music.artworkBackdrop?.isLight == true
+    }
+
     /// The open island names no page. Its top row holds the page's own
     /// controls, beside the camera where they fit, as a phone's island wraps
     /// its camera, and the page takes the rest; the player wraps the camera
@@ -303,6 +317,8 @@ struct NotchView: View {
                         .padding(.horizontal, 10)
                         .frame(width: 170, height: 28)
                         .background(.black, in: Capsule())
+                        .foregroundStyle(.white)
+                        .environment(\.colorScheme, .dark)
                         .frame(maxWidth: .infinity, alignment: wraps ? .trailing : .leading)
                 }
             }
@@ -311,6 +327,15 @@ struct NotchView: View {
             .padding(.top, geometry.headerTopInset)
             .padding(.bottom, NotchLayout.bottomInset)
             .frame(width: service.expandedSize.width, height: service.expandedSize.height, alignment: .top)
+            .background {
+                if showsMusicArtworkBackdrop, let artwork = music.artwork {
+                    NotchMusicArtworkBackground(artwork: artwork, backdrop: music.artworkBackdrop,
+                                                style: resolvedMusicArtworkStyle)
+                }
+            }
+            .foregroundStyle(musicBackdropIsLight ? Color.black : Color.white)
+            .tint(musicBackdropIsLight ? Color.black : Color.white)
+            .environment(\.colorScheme, musicBackdropIsLight ? .light : .dark)
             .contentShape(Rectangle())
             .contextMenu { islandMenu }
             // Opening the island makes its panel key, so Keyboard navigation would ring

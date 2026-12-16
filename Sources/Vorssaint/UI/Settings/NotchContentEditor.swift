@@ -11,8 +11,10 @@ struct NotchIslandPreview: View {
     /// The section is switched off, or the feature behind it is.
     var hidden = false
     @ObservedObject private var notch = NotchService.shared
+    @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
+    @AppStorage(DefaultsKey.notchMusicArtworkStyle) private var musicArtworkStyle = NotchMusicArtworkStyle.full.rawValue
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var monitoring = false
@@ -106,6 +108,10 @@ struct NotchIslandPreview: View {
         let content = geometry.contentSize(for: size)
         let band = NotchBand(geometry: geometry, contentWidth: content.width)
         let wraps = geometry.pageTop == .wrapsCamera
+        let resolvedMusicStyle = NotchMusicArtworkStyle(rawValue: musicArtworkStyle) ?? .full
+        let isLightMusic = module == .music && resolvedMusicStyle == .full
+            && music.playback != nil && music.artwork != nil && music.artworkBackdrop?.isLight == true
+        let outline = NotchShape.island(height: size.height, geometry: geometry)
         return NotchPagePreview(module: module, size: content)
             .frame(width: content.width, height: content.height, alignment: .top)
             .clipped()
@@ -129,11 +135,18 @@ struct NotchIslandPreview: View {
             .padding(.bottom, NotchLayout.bottomInset)
             .frame(width: size.width, height: size.height, alignment: .top)
             .background {
-                NotchShape.island(height: size.height, geometry: geometry).fill(.black)
+                ZStack {
+                    outline.fill(.black)
+                    if module == .music, music.playback != nil, let artwork = music.artwork {
+                        NotchMusicArtworkBackground(artwork: artwork, backdrop: music.artworkBackdrop,
+                                                    style: resolvedMusicStyle)
+                            .clipShape(outline)
+                    }
+                }
             }
-            .foregroundStyle(.white)
-            .tint(.white)
-            .environment(\.colorScheme, .dark)
+            .foregroundStyle(isLightMusic ? Color.black : Color.white)
+            .tint(isLightMusic ? Color.black : Color.white)
+            .environment(\.colorScheme, isLightMusic ? .light : .dark)
             .environment(\.notchPresentation, true)
             .environment(\.notchGlassSurface, glassSurface)
             .environment(\.notchSettingsPreview, true)
@@ -148,6 +161,7 @@ struct NotchPagePreview: View {
     let module: NotchModule
     let size: CGSize
     @ObservedObject private var notch = NotchService.shared
+    @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {

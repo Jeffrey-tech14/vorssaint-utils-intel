@@ -68,6 +68,7 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchShowPlayingMusic) private var showPlayingMusic = true
     @AppStorage(DefaultsKey.notchIncludeOtherPlayers) private var includeOtherPlayers = true
     @AppStorage(DefaultsKey.notchMusicShowVolume) private var musicShowVolume = false
+    @AppStorage(DefaultsKey.notchMusicArtworkStyle) private var artworkStyle = NotchMusicArtworkStyle.full.rawValue
     @AppStorage(DefaultsKey.notchPreferredPlayer) private var preferredPlayer = NotchPreferredPlayer.automatic
     @AppStorage(DefaultsKey.notchIdleContent) private var idle = NotchIdleContent.music.rawValue
     @AppStorage(DefaultsKey.notchLowBatteryTint) private var lowBatteryTint = false
@@ -122,7 +123,7 @@ struct NotchSettings: View {
          String(calendarTimeLeft),
          String(notificationsEnabled), String(dismissNativeNotifications), String(gesturesEnabled),
          String(lyricsEnabled), String(lyricsOnline), String(queueEnabled), String(liveEqualizer),
-         String(showPlayingMusic), String(includeOtherPlayers), String(musicShowVolume), idle, hiddenControls, controlOrder, size,
+         String(showPlayingMusic), String(includeOtherPlayers), String(musicShowVolume), artworkStyle, idle, hiddenControls, controlOrder, size,
          String(timerEnabled), String(timerSoundEnabled), String(hideTimerCountdown),
          String(cameraEnabled), String(accessoriesEnabled), String(outlineEnabled), String(hideMenuBarGap),
          String(customWidth), String(customHeight), String(cameraFitWidth), String(cameraFitHeight),
@@ -438,6 +439,13 @@ struct NotchSettings: View {
             switchRow("play.rectangle", music.includeOtherPlayers, isOn: $includeOtherPlayers)
             SettingsFeatureSwitchRow(symbol: "speaker.wave.2", title: music.showVolume,
                                      isOn: $musicShowVolume, feature: .mixer)
+            SettingsRow(symbol: "photo.fill", title: music.artworkStyle, caption: music.artworkStyleHint) {
+                Picker(music.artworkStyle, selection: $artworkStyle) {
+                    Text(music.artworkStyleFull).tag(NotchMusicArtworkStyle.full.rawValue)
+                    Text(music.artworkStyleLeftFade).tag(NotchMusicArtworkStyle.leftFade.rawValue)
+                }
+                .labelsHidden()
+            }
             SettingsRow(symbol: "arrow.up.forward.app", title: music.preferredPlayer, caption: music.preferredPlayerHint) {
                 Picker(music.preferredPlayer, selection: $preferredPlayer) {
                     Text(music.automaticSource).tag(NotchPreferredPlayer.automatic)

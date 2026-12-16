@@ -7,7 +7,9 @@ struct NotchQueueView: View {
     let playback: NotchPlayback
     @ObservedObject private var service = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
+    @Environment(\.colorScheme) private var colorScheme
     private var text: NotchMusicExtrasStrings { FeatureStrings.notchMusicExtras(l10n.language) }
+    private var ink: Color { colorScheme == .light ? .black : .white }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -20,7 +22,8 @@ struct NotchQueueView: View {
                     .help(text.refresh).accessibilityLabel(text.refresh)
             }
             if service.queueActionFailed {
-                Text(text.actionFailed).font(.caption).foregroundStyle(.orange)
+                Text(text.actionFailed).font(.caption)
+                    .foregroundStyle(colorScheme == .light ? Color(red: 0.72, green: 0.25, blue: 0) : .orange)
             }
             if let queue = service.upcoming, !service.upcomingRows.isEmpty {
                 ScrollView {
@@ -30,7 +33,7 @@ struct NotchQueueView: View {
                                 NotchArtwork(image: service.upcomingArtwork[item.id], size: 34)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.title).font(.callout.weight(.medium)).lineLimit(1)
-                                    if !item.artist.isEmpty { Text(item.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                    if !item.artist.isEmpty { Text(item.artist).font(.caption).foregroundStyle(ink.opacity(0.72)).lineLimit(1) }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                                 if queue.canPlay {
                                     Button { service.playQueued(item) } label: {

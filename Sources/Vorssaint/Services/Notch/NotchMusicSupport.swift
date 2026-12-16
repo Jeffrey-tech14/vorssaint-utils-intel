@@ -25,6 +25,131 @@ struct NotchArtworkTint: Equatable {
     }
 }
 
+/// How album artwork is displayed behind the expanded music player.
+enum NotchMusicArtworkStyle: String, CaseIterable {
+    /// Clear full-bleed artwork across the extended view, softly dimmed with
+    /// adaptive light/dark contrast.
+    case full
+    /// Artwork anchored on the left side, fading smoothly toward the controls
+    /// and glass surface.
+    case leftFade
+
+    static func current(in defaults: UserDefaults = .standard) -> NotchMusicArtworkStyle {
+        NotchMusicArtworkStyle(rawValue: defaults.string(forKey: DefaultsKey.notchMusicArtworkStyle) ?? "") ?? .full
+    }
+}
+
+/// Contrast and dimming metadata for album art shown as the extended music
+/// view's background. Evaluates luminance after a light dimming pass so bright
+/// covers switch foreground text and controls to dark ink instead of leaving
+/// white text over a light image.
+struct NotchMusicArtworkBackdrop: Equatable {
+    static let lightDimOpacity: Double = 0.20
+    static let darkDimOpacity: Double = 0.32
+    /// WCAG relative-luminance crossover where white and black text have equal
+    /// contrast (~4.58:1).
+    static let luminanceThreshold: Double = 0.18
+    private static let referenceDimOpacity: Double = 0.25
+    private static let minimumAccentContrast: Double = 4.5
+
+    let isLight: Bool
+    let dimOpacity: Double
+    let meanLuminance: Double
+    let accent: NotchArtworkTint?
+
+    static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
+        func linearize(_ channel: Double) -> Double {
+            let clamped = min(1, max(0, channel))
+            return clamped <= 0.04045 ? clamped / 12.92 : pow((clamped + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linearize(red) + 0.7152 * linearize(green) + 0.0722 * linearize(blue)
+    }
+
+    static func contrastRatio(_ first: Double, _ second: Double) -> Double {
+        let lighter = max(first, second)
+        let darker = min(first, second)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    static func from(samples: [(red: Double, green: Double, blue: Double)],
+                     tint: NotchArtworkTint? = nil) -> NotchMusicArtworkBackdrop? {
+        guard !samples.isEmpty else { return nil }
+        var validCount = 0
+        var referenceTotal = 0.0
+        for sample in samples {
+            let channels = [sample.red, sample.green, sample.blue]
+            guard channels.allSatisfy(\.isFinite) else { continue }
+            let r = min(1, max(0, sample.red))
+            let g = min(1, max(0, sample.green))
+            let b = min(1, max(0, sample.blue))
+            let factor = 1 - referenceDimOpacity
+            referenceTotal += relativeLuminance(red: r * factor, green: g * factor, blue: b * factor)
+            validCount += 1
+        }
+        guard validCount > 0 else { return nil }
+        let referenceLuminance = referenceTotal / Double(validCount)
+        let isLight = referenceLuminance > luminanceThreshold
+        let dimOpacity = isLight ? lightDimOpacity : darkDimOpacity
+        let dimFactor = 1 - dimOpacity
+        var dimmedTotal = 0.0
+        for sample in samples {
+            guard sample.red.isFinite, sample.green.isFinite, sample.blue.isFinite else { continue }
+            let r = min(1, max(0, sample.red)) * dimFactor
+            let g = min(1, max(0, sample.green)) * dimFactor
+            let b = min(1, max(0, sample.blue)) * dimFactor
+            dimmedTotal += relativeLuminance(red: r, green: g, blue: b)
+        }
+        let meanLuminance = dimmedTotal / Double(validCount)
+        let accent = contrastingAccent(tint: tint, isLight: isLight, backgroundLuminance: meanLuminance)
+        return NotchMusicArtworkBackdrop(isLight: isLight, dimOpacity: dimOpacity,
+                                         meanLuminance: meanLuminance, accent: accent)
+    }
+
+    private static func contrastingAccent(tint: NotchArtworkTint?, isLight: Bool,
+                                          backgroundLuminance: Double) -> NotchArtworkTint? {
+        guard let tint else { return nil }
+        let tintLuminance = relativeLuminance(red: tint.red, green: tint.green, blue: tint.blue)
+        if isLight {
+            if tintLuminance < backgroundLuminance,
+               contrastRatio(tintLuminance, backgroundLuminance) >= minimumAccentContrast {
+                return tint
+            }
+            var low = 0.0, high = 1.0
+            for _ in 0..<14 {
+                let mid = (low + high) / 2
+                let lum = relativeLuminance(red: tint.red * mid, green: tint.green * mid, blue: tint.blue * mid)
+                if lum < backgroundLuminance, contrastRatio(lum, backgroundLuminance) >= minimumAccentContrast {
+                    low = mid
+                } else {
+                    high = mid
+                }
+            }
+            return NotchArtworkTint(red: tint.red * low, green: tint.green * low, blue: tint.blue * low)
+        } else {
+            if tintLuminance > backgroundLuminance,
+               contrastRatio(tintLuminance, backgroundLuminance) >= minimumAccentContrast {
+                return tint
+            }
+            var low = 0.0, high = 1.0
+            for _ in 0..<14 {
+                let mid = (low + high) / 2
+                let r = tint.red + (1 - tint.red) * mid
+                let g = tint.green + (1 - tint.green) * mid
+                let b = tint.blue + (1 - tint.blue) * mid
+                let lum = relativeLuminance(red: r, green: g, blue: b)
+                if lum > backgroundLuminance, contrastRatio(lum, backgroundLuminance) >= minimumAccentContrast {
+                    high = mid
+                } else {
+                    low = mid
+                }
+            }
+            return NotchArtworkTint(red: tint.red + (1 - tint.red) * high,
+                                    green: tint.green + (1 - tint.green) * high,
+                                    blue: tint.blue + (1 - tint.blue) * high)
+        }
+    }
+}
+
 struct NotchPlayback: Equatable {
     /// How long a song stays shown after a reading finds nothing playing,
     /// which a player moving on to its next song can report for a moment.

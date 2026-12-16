@@ -3649,6 +3649,46 @@ enum NotchTests {
             suite.expect(false, "a colourful cover always yields a halo")
         }
 
+        suite.expect(NotchMusicArtworkBackdrop.from(samples: []) == nil
+               && NotchMusicArtworkBackdrop.from(samples: [(red: .nan, green: 0.5, blue: 0.5)]) == nil,
+               "empty or invalid artwork samples produce no backdrop metadata")
+        if let light = NotchMusicArtworkBackdrop.from(
+            samples: Array(repeating: (red: 0.98, green: 0.96, blue: 0.92), count: 8),
+            tint: NotchArtworkTint.from(red: 0.95, green: 0.80, blue: 0.84)
+        ) {
+            suite.expect(light.isLight && light.dimOpacity == NotchMusicArtworkBackdrop.lightDimOpacity
+                         && NotchMusicArtworkBackdrop.contrastRatio(0, light.meanLuminance) >= 4.5,
+                         "white and bright covers dim gently and switch to dark foreground ink")
+            if let accent = light.accent {
+                let accentLum = NotchMusicArtworkBackdrop.relativeLuminance(red: accent.red, green: accent.green, blue: accent.blue)
+                suite.expect(accentLum < light.meanLuminance
+                             && NotchMusicArtworkBackdrop.contrastRatio(accentLum, light.meanLuminance) >= 4.49,
+                             "light covers darken colourful accents so controls and progress remain readable")
+            } else {
+                suite.expect(false, "a tinted light cover keeps an adaptive accent")
+            }
+        } else {
+            suite.expect(false, "a bright cover resolves backdrop contrast")
+        }
+        if let dark = NotchMusicArtworkBackdrop.from(
+            samples: Array(repeating: (red: 0.06, green: 0.08, blue: 0.22), count: 8),
+            tint: NotchArtworkTint.from(red: 0.06, green: 0.08, blue: 0.22)
+        ) {
+            suite.expect(!dark.isLight && dark.dimOpacity == NotchMusicArtworkBackdrop.darkDimOpacity
+                         && NotchMusicArtworkBackdrop.contrastRatio(1, dark.meanLuminance) >= 4.5,
+                         "dark covers keep light foreground ink and subtle dimming")
+            if let accent = dark.accent {
+                let accentLum = NotchMusicArtworkBackdrop.relativeLuminance(red: accent.red, green: accent.green, blue: accent.blue)
+                suite.expect(accentLum > dark.meanLuminance
+                             && NotchMusicArtworkBackdrop.contrastRatio(accentLum, dark.meanLuminance) >= 4.49,
+                             "dark blue covers lift deep tints so timelines stay visible")
+            } else {
+                suite.expect(false, "a tinted dark cover keeps an adaptive accent")
+            }
+        } else {
+            suite.expect(false, "a dark cover resolves backdrop contrast")
+        }
+
         let now = Date(timeIntervalSince1970: 100)
         let reply = Data("{\"pid\":12,\"isPlaying\":false,\"kMRMediaRemoteNowPlayingInfoTitle\":\"A track\",\"kMRMediaRemoteNowPlayingInfoDuration\":180,\"kMRMediaRemoteNowPlayingInfoElapsedTime\":20}".utf8)
         let playback = NotchPlayback.decode(reply, now: now)

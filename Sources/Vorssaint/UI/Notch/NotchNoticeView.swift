@@ -155,12 +155,13 @@ struct NotchExpandedLevelView: View {
     /// The percentage after the meter. A side too narrow for it, as across
     /// from the player's cover, keeps the glyph and a meter long enough to read.
     var showsDetail = true
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: notice.symbol)
                 .frame(width: 18)
-            NotchMeter(value: notice.level ?? 0, height: 5, tint: .white)
+            NotchMeter(value: notice.level ?? 0, height: 5, tint: colorScheme == .light ? .black : .white)
                 .frame(maxWidth: 96)
             if showsDetail {
                 Text(notice.detail)
