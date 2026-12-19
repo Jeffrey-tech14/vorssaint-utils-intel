@@ -503,6 +503,8 @@ enum NotchPlaybackRoutingTests {
 
         let browser = NotchPlaybackSource(pid: 202, bundleIdentifier: "test.browser", isMusicApp: false,
                                           isPlaying: true, hasTrack: true)
+        Adapter.selection = nil
+        Adapter.refreshes = 0
         Adapter.sources = [browser]
         Adapter.NotchNativeQueue.request = UUID()
         Adapter.command = nil
