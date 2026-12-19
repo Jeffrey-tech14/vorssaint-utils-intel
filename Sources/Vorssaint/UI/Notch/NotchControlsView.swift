@@ -430,28 +430,24 @@ struct NotchActionTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Button(action: action) {
-            // The highlight follows the title's actual height. Keep the circles
-            // level across the row and leave room for a reading above the title.
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(active ? accent.glyph : .white.opacity(0.85))
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 40, height: 40)
-                    .background(active ? accent.fill : Color.white.opacity(0.075), in: Circle())
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: symbol)
-                label
-                    .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .frame(maxWidth: .infinity, alignment: .top)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: active)
-        }
-        .buttonStyle(NotchButtonStyle(cornerRadius: 14, hitHeight: NotchLayout.shortcutHeight))
-        .accessibilityLabel(title)
-        .accessibilityValue(reading ?? "")
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .help(title)
+    // One centered circle per shortcut; all buttons share the same height,
+    // so the circles stay level across the row.
+    Image(systemName: symbol)
+        .font(.system(size: 17, weight: .medium))
+        .foregroundStyle(active ? accent.glyph : .white.opacity(0.85))
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: 40, height: 40)
+        .background(active ? accent.fill : Color.white.opacity(0), in: Circle())
+        .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: symbol)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: active)
+}
+.buttonStyle(NotchButtonStyle(cornerRadius: 14, hitHeight: NotchLayout.shortcutHeight))
+.accessibilityLabel(title)
+.accessibilityValue(reading ?? "")
+.accessibilityAddTraits(active ? .isSelected : [])
+.help(title)
     }
 
     @ViewBuilder private var label: some View {

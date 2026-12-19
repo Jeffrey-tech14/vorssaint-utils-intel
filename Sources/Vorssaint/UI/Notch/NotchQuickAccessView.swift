@@ -138,23 +138,37 @@ struct NotchQuickAccessView: View {
         let title = isBack ? l10n.s.obBack : button.label.isEmpty ? actionTitle : button.label
         let warning = action == .control(.microphone) ? microphone.warning?.message : nil
         return Button {
-            service.activateQuickAction(action)
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .frame(width: NotchQuickAccessLayout.diameter, height: NotchQuickAccessLayout.diameter)
-                // In glass the drop beneath carries the island's shade, which
-                // the window server does not count as the window's own pixels:
-                // a faint fill keeps the whole circle from passing clicks to
-                // the app behind, not just the glyph.
-                .background(followsGlass ? Color.black.opacity(0.02) : Color.black, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(.white.opacity(selected || contrast == .increased ? 0.6 : 0.16), lineWidth: 0.75)
+    service.activateQuickAction(action)
+} label: {
+    let glyph = Image(systemName: symbol)
+        .font(.system(size: 17, weight: .medium))
+        .frame(width: NotchQuickAccessLayout.diameter, height: NotchQuickAccessLayout.diameter)
+
+    if #available(macOS 26.0, *), followsGlass {
+        glyph
+            .glassEffect(
+                selected ? .regular.tint(.white.opacity(0)).interactive()
+                         : .regular.interactive(),
+                in: Circle()
+            )
+            .overlay {
+                if contrast == .increased {
+                    Circle().strokeBorder(.white.opacity(0), lineWidth: 0.75)
                         .allowsHitTesting(false)
                 }
-                .contentShape(Circle())
-        }
-        .buttonStyle(NotchButtonStyle(cornerRadius: NotchQuickAccessLayout.diameter / 2))
+            }
+            .contentShape(Circle())
+    } else {
+        glyph
+            .background(followsGlass ? Color.black.opacity(0.02) : Color.black, in: Circle())
+            .overlay {
+                Circle().strokeBorder(.white.opacity(selected || contrast == .increased ? 0.6 : 0.16), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Circle())
+    }
+}
+.buttonStyle(NotchButtonStyle(cornerRadius: NotchQuickAccessLayout.diameter / 2))
         .help(warning ?? title)
         .accessibilityLabel(title)
         .accessibilityValue(warning ?? "")

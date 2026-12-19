@@ -2285,6 +2285,7 @@ def main():
               .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
           + declaration(notch, "    private func canHostMascotVisit(").replace("private func", "func", 1)
           + declaration(notch, "    var usesGlassSurface:")
+          + declaration(notch, "    var usesExpandedGlassTint:")
           + declaration(notch, "    var lingeringMusic:")
           + declaration(notch, "    var expandedGeometry:").replace("var expandedGeometry", "override var expandedGeometry", 1)
           + declaration(notch, "    private var playerToggleCount:")
@@ -2784,10 +2785,11 @@ def main():
     preview = "Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift"
     screen_text = "Sources/Vorssaint/Services/QuickTools/ScreenTextService.swift"
     notch_components = "Sources/Vorssaint/UI/Notch/NotchComponents.swift"
+    theme = "Sources/Vorssaint/UI/Theme.swift"
     write("ScreenshotOCRControl.swift", "import AppKit\nimport SwiftUI\n"
-          + declaration(notch_components, "private struct NotchGlassSurfaceKey:")
+          + declaration(theme, "private struct NotchPresentationKey:")
           + "extension EnvironmentValues {\n"
-          + declaration(notch_components, "    var notchGlassSurface: Bool {")
+          + declaration(theme, "    var notchPresentation: Bool {")
           + "}\n"
           + "extension ScreenshotOCRControlTests {\n"
           + declaration(preview, "final class ScreenshotQuickPreviewModel:")

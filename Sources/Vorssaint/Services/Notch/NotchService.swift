@@ -231,9 +231,7 @@ final class NotchService: ObservableObject {
     private var captureDismiss: (() -> Void)?
     private var captureHover: ((Bool) -> Void)?
     private var captureClosesOnCollapse = false
-    private var inside = false {
-        didSet { windowHost?.setPointerOver(inside) }
-    }
+    private var inside = false
     private var hoverEmphasized = false
     private var activitySelection = NotchActivitySelection()
     private var activityPickerMenuOpen = false
@@ -1052,7 +1050,11 @@ final class NotchService: ObservableObject {
         // The Command Bar keeps the island black, as its drop is: it changes
         // height with every keystroke, and the glass is drawn a frame behind
         // the shape, which showed rows outside it for that frame.
-        (expanded && !showingCommandBar) || peeking || dragPlaceholder || noticeExpanded
+        !showingCommandBar
+    }
+
+    var usesExpandedGlassTint: Bool {
+        (expanded && !showingCommandBar) || noticeExpanded
             || (captureControls != nil && !captureControlsCollapsed)
     }
 
@@ -2950,8 +2952,6 @@ final class NotchService: ObservableObject {
         if let windowHost, windowHost.targetSize != size { objectWillChange.send() }
         windowHost?.setOutline(enabled: !fullscreenCompact && UserDefaults.standard.bool(forKey: DefaultsKey.notchOutlineEnabled),
                                color: compactActivityIsVisible && compactActivity == .timer ? .systemOrange : .white)
-        windowHost?.setRestingGlass(NotchRestingGlass.drawn(enabled: NotchRestingGlass.isEnabled(),
-                                                            commandBarOpen: expanded && showingCommandBar))
         // Something else took the place the stand-in was headed for, as music
         // arriving while the island closes: it goes now rather than stand
         // over what came instead.
@@ -2973,6 +2973,7 @@ final class NotchService: ObservableObject {
                                     || UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
                                     && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover)),
                             usesGlass: !fullscreenCompact && usesGlassSurface,
+                            expandedGlass: !fullscreenCompact && usesExpandedGlassTint,
                             steady: fitsInPlace)
         if let checkCameraHover, let windowHost {
             if windowHost.isAnimating { windowHost.whenSettled(checkCameraHover) }
@@ -3444,19 +3445,8 @@ final class NotchService: ObservableObject {
         let host: NotchWindowHost
         let model: NotchMirrorModel
 
-        init(host: NotchWindowHost, model: NotchMirrorModel) {
-            self.host = host
-            self.model = model
-            // A copy only changes its own glass. Opening or moving the island
-            // belongs to its activation button.
-            host.setHoverHandler { [weak host, weak model] entered in
-                host?.setPointerOver(entered && model?.shown == true)
-            }
-        }
-
         func markHidden() {
             model.shown = false
-            host.setPointerOver(false)
         }
 
         func close() {
@@ -3532,7 +3522,6 @@ final class NotchService: ObservableObject {
                 mirror.model.timerOutline = activity == .timer
                 mirror.host.setOutline(enabled: outline, color: activity == .timer ? .systemOrange : .white)
             }
-            mirror.host.setRestingGlass(NotchRestingGlass.isEnabled())
             let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
             if mirror.host.panel.sharingType != sharing { mirror.host.panel.sharingType = sharing }
             let revealing = !mirror.model.shown
@@ -3548,9 +3537,6 @@ final class NotchService: ObservableObject {
             mirror.host.setActivationArea(CGRect(origin: .zero, size: size),
                                           title: FeatureStrings.notch(L10n.shared.language).open,
                                           willPress: {}, activate: { [weak self] in self?.bringIsland(to: id) })
-            defer {
-                if revealing { mirror.host.setPointerOver(mirror.host.containsHover(NSEvent.mouseLocation)) }
-            }
             guard !mirror.host.panel.isVisible else { continue }
             // Under the window that is about to leave, so that display keeps
             // an island when the window goes. In front, the copy would cover
